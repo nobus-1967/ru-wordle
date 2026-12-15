@@ -1,21 +1,24 @@
-# Maintainer: nobus-1967
+# Maintainer: Anatoly Shcherbina <avshcherbina@gmail.com>
+
 pkgname=ru-wordle-gtk4
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc="Native GTK4/Libadwaita Russian Wordle game"
 arch=('any')
-url="https://github.com/nobus-1967"
+url="https://github.com/nobus-1967/ru-wordle"
 license=('MIT')
 depends=('python' 'python-gobject' 'gtk4' 'libadwaita')
+BUILDDIR="$startdir/.build"
+SRCDEST="$startdir/src"
 source=(
-    "ru-wordle.py"
-    "words_start.txt"
-    "words_full.txt"
-    "ru-wordle.svg"
+    "$startdir/src/ru-wordle.py"
+    "$startdir/src/words_start.txt"
+    "$startdir/src/words_full.txt"
+    "$startdir/src/ru-wordle.svg"
 )
-sha256sums=('09ac952dfa4627dccbe8976ebf5d7c52e522b8cdaf1a326747abaed3e40f12bb'
-            'ac3107664488d1b7a780682b4772a0335870352d62493298f2873a9342423ced'
-            '41250e22ec40202fef4133ad232017e29cef7f1b968ab507d3ef6eb1c0fe06cb'
+sha256sums=('7f5de0b44739f465e9af3572c65006fab31d310e416f10c6f299d433f96b8db9'
+            '258be38775ca840337e1135e1c9bc83048138dd20dc431e2d5d3ac0f4bb90c17'
+            'c2ef514481cf8a8db7826c633b4d643aacc73c32fc22bae2ade1c6f31b69d279'
             'a3970491ed85e6f175e92ddf47979bae164854b9e05d99bb60e588adfbdda076')
 
 package() {
@@ -33,11 +36,13 @@ package() {
 [Desktop Entry]
 Type=Application
 Name=Wordle
-Comment=Russian Wordle desktop game
+Name[ru]=Wordle
+Comment=Russian Wordle game
+Comment[ru]=Русская версия Wordle
 Exec=/usr/bin/ru-wordle
 Icon=ru-wordle
 Categories=Game;LogicGame;
-StartupWMClass=RuWordle
+StartupWMClass=ru.wordle.RuWordle
 Terminal=false
 EOF
 }
