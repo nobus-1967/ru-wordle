@@ -13,6 +13,7 @@ def test_defaults_are_used_for_missing_file(app: ModuleType, tmp_path: Path) -> 
 
     assert manager.dict_mode == app.DEFAULT_DICT_MODE
     assert manager.strict_yo is False
+    assert manager.hints_enabled is True
     assert manager.theme == "system"
     assert manager.scale == app.DEFAULT_SCALE
     assert manager.font == "system"

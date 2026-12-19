@@ -1,8 +1,8 @@
 # Maintainer: Anatoly Shcherbina <avshcherbina@gmail.com>
 
 pkgname=ru-wordle-gtk4
-pkgver=1.0.1
-pkgrel=2
+pkgver=1.1.0
+pkgrel=1
 pkgdesc="Native GTK4/Libadwaita Russian Wordle game"
 arch=('any')
 url="https://github.com/nobus-1967/ru-wordle"
@@ -16,7 +16,7 @@ source=(
     "$startdir/src/words_full.txt"
     "$startdir/src/ru-wordle.svg"
 )
-sha256sums=('7f5de0b44739f465e9af3572c65006fab31d310e416f10c6f299d433f96b8db9'
+sha256sums=('f089b0abf9bb5132dc539e99be624e2ceec0164d7ea0a4f449db6c6e75a15aeb'
             '10f98f73d0e7d09febe09905fcf3e524de22eb859c743fde560ec6243158aebb'
             '2e0815823ae3456e8bd03585b7aa80a354ef9369bd91546ae21d2a723cb0e7c3'
             'a3970491ed85e6f175e92ddf47979bae164854b9e05d99bb60e588adfbdda076')

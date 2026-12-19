@@ -56,12 +56,12 @@ def test_evaluate_guess_handles_duplicate_letters(app: ModuleType) -> None:
 def test_dynamic_css_scales_tiles_and_keyboard(app: ModuleType) -> None:
     """Larger scale values produce larger tile fonts and keyboard buttons."""
     small = app.build_dynamic_css(75, "system")
-    large = app.build_dynamic_css(150, "system")
+    large = app.build_dynamic_css(125, "system")
 
     assert "font-size: 20px" in small
-    assert "font-size: 39px" in large
+    assert "font-size: 32px" in large
     assert "min-height: 40px" in small
-    assert "min-height: 81px" in large
+    assert "min-height: 68px" in large
 
 
 def test_dynamic_css_escapes_custom_font_family(app: ModuleType) -> None:

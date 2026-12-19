@@ -10,21 +10,21 @@ from pathlib import Path
 
 
 def test_version_flag_prints_current_version(root: Path) -> None:
-    """The --version flag prints the 1.0.1 version string and exits."""
+    """The --version flag prints the 1.1.0 version string and exits."""
     result = subprocess.run(
         [sys.executable, str(root / "src" / "ru-wordle.py"), "--version"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == "Wordle (RU) 1.0.1"
+    assert result.stdout.strip() == "Wordle (RU) 1.1.0"
 
 
 def test_pkgbuild_points_to_new_source_layout(root: Path) -> None:
-    """PKGBUILD sources reference files under src/ and version 1.0.1."""
+    """PKGBUILD sources reference files under src/ and version 1.1.0."""
     pkgbuild = (root / "PKGBUILD").read_text(encoding="utf-8")
 
-    assert "pkgver=1.0.1" in pkgbuild
+    assert "pkgver=1.1.0" in pkgbuild
     for filename in ("ru-wordle.py", "words_start.txt", "words_full.txt", "ru-wordle.svg"):
         assert f'src/{filename}"' in pkgbuild
 

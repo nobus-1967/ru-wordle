@@ -18,12 +18,48 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 APP_ID = "ru.wordle.RuWordle"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 ICON_NAME = "ru-wordle"
 WINDOW_TITLE = "Wordle (RU)"
 NEW_GAME_LABEL = "Новая игра"
 WORD_LENGTH = 5
 MAX_ATTEMPTS = 6
+
+HINT_KEY = "*"
+BACKSPACE_KEY = "⌫"
+SUBMIT_LABEL = "ПРОВЕРКА"
+SUBMIT_INPUT = "submit"
+RULES_ACTION = "rules"
+
+RULES_TEXT = (
+    "ПРАВИЛА ИГРЫ (РУССКАЯ ВЕРСИЯ WORDLE)\n\n"
+    "1. Загадано слово из 5 букв. У вас 6 попыток, чтобы отгадать его. "
+    "Отгадываемое слово — существительное, как правило, в единственном числе "
+    "(исключения составляют слова, не имеющие единственного числа, например "
+    "«БРЮКИ»). Это не имя собственное и не географическое название.\n\n"
+    "2. Набирайте слово на экранной или физической клавиатуре, затем нажмите "
+    "экранную кнопку «ПРОВЕРКА» или клавишу Enter.\n\n"
+    "3. Удалить последнюю введённую букву можно клавишей Backspace или "
+    "экранной кнопкой ⌫ в правой части третьего ряда.\n\n"
+    "4. После проверки плитки и клавиши окрасятся в три цвета: зелёный — "
+    "буква на своём месте; жёлтый — буква есть в слове, но на другой позиции; "
+    "красный — такой буквы в слове нет.\n\n"
+    "5. Кнопка * в левой части третьего ряда доступна один раз за игру. Она "
+    "открывает первую букву, которая ещё не стоит на своём месте, и "
+    "вставляет её в текущий ряд. Подсказку можно отключить в настройках.\n\n"
+    "6. Открытые подсказкой и угаданные на своих местах буквы отображаются в "
+    "текущем ряду серым цветом и остаются на своих позициях при наборе нового "
+    "варианта. Удалить их нельзя.\n\n"
+    "7. Изменить словарь можно в настройках программы: словарь «Проверка» "
+    "содержит базовый набор из 164 проверочных слов, словарь «Полный» "
+    "включает расширенную базу из 1978 существительных.\n\n"
+    "8. В настройках можно выбрать режим Е/Ё: при выключенном строгом режиме "
+    "буквы «Е» и «Ё» взаимозаменяемы (режим по умолчанию), при включённом — "
+    "различаются, и на клавиатуре появляется клавиша «Ё».\n\n"
+    "9. Вы также можете выбрать в настройках тему приложения (системную, "
+    "тёмную или светлую), масштаб и шрифт.\n\n"
+    "10. Статистика сохраняется между играми; при желании её можно сбросить.\n"
+)
 
 DICT_MODES = (
     ("start", "Проверка", "words_start.txt"),
@@ -35,8 +71,8 @@ DICT_FILES = {item[0]: item[2] for item in DICT_MODES}
 DEFAULT_DICT_MODE = "start"
 LEGACY_DICT_FILENAME = "ru-words.txt"
 
-SCALE_OPTIONS = (75, 100, 125, 150)
-DEFAULT_SCALE = 150
+SCALE_OPTIONS = (75, 100, 125)
+DEFAULT_SCALE = 100
 
 FONT_CATEGORIES = (
     ("system", "Системный", ""),
@@ -69,18 +105,31 @@ KEYBOARD_LAYOUTS = {
     False: (
         tuple("ЙЦУКЕНГШЩЗХЪ"),
         tuple("ФЫВАПРОЛДЖЭ"),
-        ("ВВОД", *tuple("ЯЧСМИТЬБЮ"), "⌫"),
+        (HINT_KEY, *tuple("ЯЧСМИТЬБЮ"), BACKSPACE_KEY),
     ),
     True: (
         tuple("ЙЦУКЕНГШЩЗХЪ"),
         tuple("ФЫВАПРОЛДЖЭЁ"),
-        ("ВВОД", *tuple("ЯЧСМИТЬБЮ"), "⌫"),
+        (HINT_KEY, *tuple("ЯЧСМИТЬБЮ"), BACKSPACE_KEY),
     ),
 }
 
 THEME_MODES = ("system", "light", "dark")
 
+TILE_STATE_CLASSES = (
+    "tile-filled",
+    "tile-hint",
+    "tile-correct",
+    "tile-present",
+    "tile-absent",
+)
+KEY_STATE_CLASSES = ("tile-correct", "tile-present", "tile-absent")
+INPUT_STATE_CLASSES = ("tile-filled", "tile-hint")
+
 STATIC_CSS = """
+.app-title {
+    font-weight: bold;
+}
 .tile {
     font-weight: bold;
     border-style: solid;
@@ -88,6 +137,11 @@ STATIC_CSS = """
 }
 .tile-filled {
     border-color: alpha(@window_fg_color, 0.55);
+}
+.tile-hint {
+    color: alpha(@window_fg_color, 0.45);
+    background-color: alpha(@window_fg_color, 0.08);
+    border-color: alpha(@window_fg_color, 0.3);
 }
 .tile-correct {
     background-color: #538d4e;
@@ -153,6 +207,7 @@ def build_dynamic_css(scale_percent: int, font_key: str, custom_family: str = ""
     header_btn_pad_h = max(5, round(10 * factor))
     header_icon_size = max(12, round(16 * factor))
     toast_font = max(11, round(15 * factor))
+    hint_font = max(12, round(16 * factor))
 
     fallback = FONT_FALLBACK_CSS.get(font_key, "")
     if font_key in CUSTOM_FONT_KEYS and custom_family:
@@ -178,6 +233,19 @@ def build_dynamic_css(scale_percent: int, font_key: str, custom_family: str = ""
     min-width: {key_min_w}px;
     min-height: {key_min_h}px;
     border-radius: {key_radius}px;
+}}
+.hint-btn {{
+    font-size: {hint_font}px;
+    padding: 0;
+    min-width: {key_min_w}px;
+    min-height: {key_min_h}px;
+}}
+.hint-btn label {{
+    padding: 0;
+    margin: 0;
+}}
+.submit-btn {{
+    font-size: {key_font}px;
 }}
 headerbar button {{
     font-size: {header_btn_font}px;
@@ -262,6 +330,22 @@ def normalize_word(word: str, strict_yo: bool = False) -> str:
     return cleaned if strict_yo else cleaned.replace("Ё", "Е")
 
 
+def next_hint_index(known_positions: frozenset[int] | set[int]) -> int | None:
+    """Return the first position without a revealed correct letter."""
+    for index in range(WORD_LENGTH):
+        if index not in known_positions:
+            return index
+    return None
+
+
+def next_unlocked_index(start: int, known_positions: frozenset[int] | set[int]) -> int:
+    """Return the first editable position at or after the requested index."""
+    index = max(0, start)
+    while index < WORD_LENGTH and index in known_positions:
+        index += 1
+    return index
+
+
 class ConfigManager:
     """Load, validate, and persist user preferences in a JSON file."""
 
@@ -276,6 +360,7 @@ class ConfigManager:
         return {
             "dict_mode": DEFAULT_DICT_MODE,
             "strict_yo": False,
+            "hints_enabled": True,
             "theme": "system",
             "scale": DEFAULT_SCALE,
             "font": "system",
@@ -296,6 +381,8 @@ class ConfigManager:
             if raw.get("dict_mode") in DICT_KEYS:
                 config["dict_mode"] = raw["dict_mode"]
             config["strict_yo"] = bool(raw.get("strict_yo", False))
+            raw_hints = raw.get("hints_enabled", True)
+            config["hints_enabled"] = raw_hints if isinstance(raw_hints, bool) else True
             if raw.get("theme") in THEME_MODES:
                 config["theme"] = raw["theme"]
             scale_value = int(raw.get("scale", DEFAULT_SCALE))
@@ -344,6 +431,17 @@ class ConfigManager:
     def strict_yo(self, value: bool) -> None:
         """Set and persist the strict Yo mode flag."""
         self.data["strict_yo"] = bool(value)
+        self._save()
+
+    @property
+    def hints_enabled(self) -> bool:
+        """Return whether the hint button is enabled."""
+        return self.data["hints_enabled"]
+
+    @hints_enabled.setter
+    def hints_enabled(self, value: bool) -> None:
+        """Set and persist the hint availability flag."""
+        self.data["hints_enabled"] = bool(value)
         self._save()
 
     @property
@@ -566,14 +664,19 @@ class WordleApp(Adw.Application):
         self.col = 0
         self.grid_data = [[""] * WORD_LENGTH for _ in range(MAX_ATTEMPTS)]
         self.game_over = False
+        self.hint_used = False
+        self.hint_positions: set[int] = set()
+        self.correct_positions: set[int] = set()
 
         self.tiles: list[list[Gtk.Label]] = []
         self.key_buttons: dict[str, Gtk.Button] = {}
+        self.hint_button: Gtk.Button | None = None
+        self.submit_button: Gtk.Button | None = None
         self.board_grid: Gtk.Grid | None = None
         self.main_box: Gtk.Box | None = None
         self.keyboard_container: Gtk.Box | None = None
         self.kb_box: Gtk.Box | None = None
-        self.kb_rows_boxes: list[Gtk.Box] = []
+        self.keyboard_grid: Gtk.Grid | None = None
         self.toast_overlay: Adw.ToastOverlay | None = None
         self.dynamic_css_provider: Gtk.CssProvider | None = None
 
@@ -596,6 +699,10 @@ class WordleApp(Adw.Application):
     def do_startup(self) -> None:
         """Register application-level actions during startup."""
         Adw.Application.do_startup(self)
+        rules_action = Gio.SimpleAction.new(RULES_ACTION, None)
+        rules_action.connect("activate", self._on_rules_action)
+        self.add_action(rules_action)
+
         about_action = Gio.SimpleAction.new("about", None)
         about_action.connect("activate", self._on_about_action)
         self.add_action(about_action)
@@ -677,15 +784,14 @@ class WordleApp(Adw.Application):
         """Create the header bar with title, game actions, and menus."""
         header = Adw.HeaderBar()
 
-        title_label = Gtk.Label(label=WINDOW_TITLE)
-        title_label.add_css_class("app-title")
-        header.set_title_widget(title_label)
+        header.set_title_widget(self._create_title_label(WINDOW_TITLE))
 
         new_button = Gtk.Button(label=NEW_GAME_LABEL)
         new_button.connect("clicked", self._on_new_game_clicked)
         header.pack_start(new_button)
 
         menu = Gio.Menu()
+        menu.append("Правила игры", f"app.{RULES_ACTION}")
         menu.append("О приложении", "app.about")
         menu_button = Gtk.MenuButton(
             icon_name="open-menu-symbolic",
@@ -710,6 +816,19 @@ class WordleApp(Adw.Application):
 
         return header
 
+    @staticmethod
+    def _create_title_label(title: str) -> Gtk.Label:
+        """Create a title label with the shared application title style."""
+        label = Gtk.Label(label=title)
+        label.add_css_class("app-title")
+        return label
+
+    def _build_dialog_header(self, title: str) -> Adw.HeaderBar:
+        """Create a dialog header with a title styled like the main window."""
+        header = Adw.HeaderBar()
+        header.set_title_widget(self._create_title_label(title))
+        return header
+
     def _on_new_game_clicked(self, _button: Gtk.Button) -> None:
         """Start a new round when the new game button is clicked."""
         self.reset_game()
@@ -726,6 +845,12 @@ class WordleApp(Adw.Application):
         if window:
             self._show_settings_dialog(window)
 
+    def _on_rules_action(self, _action: Gio.SimpleAction, _param: object) -> None:
+        """Present the game rules window from the application menu."""
+        window = self.props.active_window
+        if window:
+            self._show_rules_dialog(window)
+
     def _on_about_action(self, _action: Gio.SimpleAction, _param: object) -> None:
         """Present the Adwaita about window with the current version."""
         about = Adw.AboutWindow(
@@ -739,6 +864,30 @@ class WordleApp(Adw.Application):
             comments="Игра Wordle на русском языке (GTK4 / Libadwaita).",
         )
         about.present()
+
+    def _show_rules_dialog(self, parent: Gtk.Window) -> None:
+        """Display the game rules stored in the RULES_TEXT constant."""
+        dialog = Adw.Window(transient_for=parent, modal=True, title="Правила игры")
+        dialog.set_default_size(560, 520)
+
+        toolbar_view = Adw.ToolbarView()
+        toolbar_view.add_top_bar(self._build_dialog_header("Правила игры"))
+
+        rules_label = Gtk.Label(label=RULES_TEXT)
+        rules_label.set_wrap(True)
+        rules_label.set_xalign(0)
+        rules_label.set_yalign(0)
+        rules_label.set_margin_top(16)
+        rules_label.set_margin_bottom(16)
+        rules_label.set_margin_start(20)
+        rules_label.set_margin_end(20)
+        rules_label.add_css_class("rules-text")
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_child(rules_label)
+        toolbar_view.set_content(scrolled)
+        dialog.set_content(toolbar_view)
+        dialog.present()
 
     def _apply_appearance(self, resize_window: bool = False) -> None:
         """Apply the configured scale, font family, spacing, and window size."""
@@ -766,9 +915,10 @@ class WordleApp(Adw.Application):
         if self.kb_box:
             self.kb_box.set_spacing(max(3, round(6 * factor)))
 
-        row_gap = max(2, round(4 * factor))
-        for row_box in self.kb_rows_boxes:
-            row_box.set_spacing(row_gap)
+        if self.keyboard_grid:
+            row_gap = max(2, round(4 * factor))
+            self.keyboard_grid.set_row_spacing(row_gap)
+            self.keyboard_grid.set_column_spacing(row_gap)
 
         window = self.props.active_window
         if resize_window and window and not window.is_maximized():
@@ -789,44 +939,91 @@ class WordleApp(Adw.Application):
         return grid
 
     def _rebuild_keyboard(self) -> None:
-        """Render the on-screen keyboard for the current Yo mode and scale."""
+        """Render the on-screen keyboard with a hint key and full-width submit key."""
         if not self.keyboard_container:
             return
         while child := self.keyboard_container.get_first_child():
             self.keyboard_container.remove(child)
 
         factor = self.config.scale / 100.0
+        row_gap = max(2, round(4 * factor))
         self.kb_box = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=max(3, round(6 * factor)),
         )
-        self.kb_rows_boxes = []
         self.key_buttons = {}
+        self.hint_button = None
+        self.submit_button = None
+
         layout = KEYBOARD_LAYOUTS[self.config.strict_yo]
-        row_gap = max(2, round(4 * factor))
+        columns = max(len(row) for row in layout)
+        grid = Gtk.Grid(
+            row_spacing=row_gap,
+            column_spacing=row_gap,
+            halign=Gtk.Align.CENTER,
+        )
+        grid.set_column_homogeneous(True)
+        self.keyboard_grid = grid
 
-        for key_row in layout:
-            row_box = Gtk.Box(
-                orientation=Gtk.Orientation.HORIZONTAL,
-                spacing=row_gap,
-                halign=Gtk.Align.CENTER,
-            )
-            for key in key_row:
-                button = Gtk.Button(label=key)
-                button.add_css_class("key-btn")
-                button.set_can_focus(False)
-                button.connect("clicked", self._on_key_button_clicked, key)
-                row_box.append(button)
-                if len(key) == 1 and key != "⌫":
+        for row_index, key_row in enumerate(layout):
+            for column, key in enumerate(key_row):
+                target_column = column
+                width = 1
+                if len(key_row) == columns - 1 and key == BACKSPACE_KEY:
+                    target_column = column
+                    width = 2
+                button = self._build_key_button(key)
+                if key == HINT_KEY:
+                    self.hint_button = button
+                grid.attach(button, target_column, row_index, width, 1)
+                if key.isalpha():
                     self.key_buttons[key] = button
-            self.kb_box.append(row_box)
-            self.kb_rows_boxes.append(row_box)
 
+        submit = self._build_submit_button()
+        grid.attach(submit, 0, len(layout), columns, 1)
+        self.submit_button = submit
+
+        self.kb_box.append(grid)
         self.keyboard_container.append(self.kb_box)
+        self._sync_hint_button()
+
+    def _build_key_button(self, key: str) -> Gtk.Button:
+        """Create a styled virtual keyboard button for one key."""
+        if key == HINT_KEY:
+            button = Gtk.Button()
+            label = Gtk.Label(label=key)
+            label.set_halign(Gtk.Align.CENTER)
+            label.set_valign(Gtk.Align.CENTER)
+            button.set_child(label)
+        else:
+            button = Gtk.Button(label=key)
+        button.add_css_class("key-btn")
+        button.set_can_focus(False)
+        button.connect("clicked", self._on_key_button_clicked, key)
+        if key == HINT_KEY:
+            button.add_css_class("hint-btn")
+        elif key == BACKSPACE_KEY:
+            button.set_tooltip_text("Удалить букву")
+        return button
+
+    def _build_submit_button(self) -> Gtk.Button:
+        """Create the full-width button that submits the active row."""
+        button = Gtk.Button(label=SUBMIT_LABEL)
+        button.add_css_class("key-btn")
+        button.add_css_class("submit-btn")
+        button.set_can_focus(False)
+        button.set_hexpand(True)
+        button.set_halign(Gtk.Align.FILL)
+        button.connect("clicked", self._on_submit_clicked)
+        return button
 
     def _on_key_button_clicked(self, _button: Gtk.Button, key: str) -> None:
         """Process input from a clicked on-screen key."""
         self._handle_input(key)
+
+    def _on_submit_clicked(self, _button: Gtk.Button) -> None:
+        """Submit the active row from the full-width keyboard button."""
+        self._submit_row()
 
     def _notify(self, text: str) -> None:
         """Show a transient toast message."""
@@ -834,37 +1031,124 @@ class WordleApp(Adw.Application):
             self.toast_overlay.add_toast(Adw.Toast.new(text))
 
     def reset_game(self) -> None:
-        """Clear the board and keyboard, then pick a new secret word."""
+        """Pick a new word and clear the board, keyboard, and hint state."""
         self.target = self.dictionaries.pick_target(
             self.config.dict_mode, self.config.strict_yo
         )
         self.row = 0
         self.col = 0
         self.game_over = False
+        self.hint_used = False
+        self.hint_positions = set()
+        self.correct_positions = set()
         self.grid_data = [[""] * WORD_LENGTH for _ in range(MAX_ATTEMPTS)]
 
-        tile_classes = ("tile-filled", "tile-correct", "tile-present", "tile-absent")
+        self._clear_board()
+        self._clear_keyboard_status()
+        self._prepare_current_row()
+        self._sync_hint_button()
+        self._sync_submit_button()
+
+    def _clear_board(self) -> None:
+        """Clear every tile label and CSS state."""
         for row in range(MAX_ATTEMPTS):
             for column in range(WORD_LENGTH):
                 tile = self.tiles[row][column]
                 tile.set_label("")
-                for css_class in tile_classes:
+                for css_class in TILE_STATE_CLASSES:
                     tile.remove_css_class(css_class)
 
-        key_classes = ("tile-correct", "tile-present", "tile-absent")
+    def _clear_keyboard_status(self) -> None:
+        """Remove result colors from all letter keys."""
         for button in self.key_buttons.values():
-            for css_class in key_classes:
+            for css_class in KEY_STATE_CLASSES:
                 button.remove_css_class(css_class)
+
+    def _known_positions(self) -> frozenset[int]:
+        """Return positions whose letters are revealed in the current game."""
+        return frozenset(self.correct_positions | self.hint_positions)
+
+    def _set_tile(self, index: int, letter: str, css_class: str) -> None:
+        """Write a letter into the active row and apply one input state."""
+        self.grid_data[self.row][index] = letter
+        tile = self.tiles[self.row][index]
+        tile.set_label(letter)
+        for state in INPUT_STATE_CLASSES:
+            tile.remove_css_class(state)
+        tile.add_css_class(css_class)
+
+    def _clear_tile(self, index: int) -> None:
+        """Clear one editable tile of the active row."""
+        self.grid_data[self.row][index] = ""
+        tile = self.tiles[self.row][index]
+        for state in INPUT_STATE_CLASSES:
+            tile.remove_css_class(state)
+        if index in self._known_positions():
+            tile.set_label(self.target[index])
+            tile.add_css_class("tile-hint")
+        else:
+            tile.set_label("")
+
+    def _prepare_current_row(self) -> None:
+        """Show revealed letters as grey hints without locking input."""
+        for index in sorted(self._known_positions()):
+            if not self.grid_data[self.row][index]:
+                tile = self.tiles[self.row][index]
+                tile.set_label(self.target[index])
+                tile.remove_css_class("tile-filled")
+                tile.add_css_class("tile-hint")
+        self.col = 0
+
+    def _sync_hint_button(self) -> None:
+        """Refresh the hint button state from settings and game progress."""
+        if not self.hint_button:
+            return
+        enabled = self.config.hints_enabled and not self.hint_used and not self.game_over
+        self.hint_button.set_sensitive(enabled)
+        if not self.config.hints_enabled:
+            self.hint_button.set_tooltip_text("Подсказки отключены в настройках")
+        elif self.hint_used:
+            self.hint_button.set_tooltip_text("Подсказка уже использована")
+        else:
+            self.hint_button.set_tooltip_text("Одна подсказка за игру")
+
+    def _sync_submit_button(self) -> None:
+        """Disable the submit button once the round has ended."""
+        if self.submit_button:
+            self.submit_button.set_sensitive(not self.game_over)
+
+    def _use_hint(self) -> None:
+        """Reveal one still-unknown letter once per game."""
+        if not self.config.hints_enabled:
+            self._notify("Подсказки отключены в настройках")
+            return
+        if self.hint_used or self.game_over:
+            return
+        index = next_hint_index(self._known_positions())
+        if index is None:
+            self._notify("Все буквы уже открыты")
+            return
+
+        self.hint_used = True
+        self.hint_positions.add(index)
+        letter = self.target[index]
+        if not self.grid_data[self.row][index]:
+            tile = self.tiles[self.row][index]
+            tile.set_label(letter)
+            tile.remove_css_class("tile-filled")
+            tile.add_css_class("tile-hint")
+        self._sync_hint_button()
+        self._notify(f"Подсказка: буква «{letter}» на позиции {index + 1}")
 
     def _on_hardware_key(
         self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: int
     ) -> bool:
         """Translate hardware keyboard events into game input."""
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            self._handle_input("ВВОД")
+            self._handle_input(SUBMIT_INPUT)
             return True
         if keyval == Gdk.KEY_BackSpace:
-            self._handle_input("⌫")
+            self._handle_input(BACKSPACE_KEY)
             return True
         codepoint = Gdk.keyval_to_unicode(keyval)
         if codepoint:
@@ -875,31 +1159,32 @@ class WordleApp(Adw.Application):
         return False
 
     def _handle_input(self, key: str) -> None:
-        """Process a letter, backspace, or guess submission."""
+        """Process a letter, hint, backspace, or guess submission."""
         if self.game_over:
             return
-        if key == "⌫":
+        if key == BACKSPACE_KEY:
             self._delete_last_letter()
-        elif key == "ВВОД":
+        elif key == SUBMIT_INPUT:
             self._submit_row()
-        elif len(key) == 1 and self.col < WORD_LENGTH:
+        elif key == HINT_KEY:
+            self._use_hint()
+        elif len(key) == 1 and key.isalpha():
             self._append_letter(key)
 
     def _delete_last_letter(self) -> None:
-        """Remove the most recently entered letter from the active row."""
-        if self.col > 0:
-            self.col -= 1
-            self.grid_data[self.row][self.col] = ""
-            tile = self.tiles[self.row][self.col]
-            tile.set_label("")
-            tile.remove_css_class("tile-filled")
+        """Remove the last typed letter, restoring hint display when needed."""
+        for index in range(self.col - 1, -1, -1):
+            if not self.grid_data[self.row][index]:
+                continue
+            self._clear_tile(index)
+            self.col = index
+            return
 
     def _append_letter(self, letter: str) -> None:
-        """Place a letter into the next free tile of the active row."""
-        self.grid_data[self.row][self.col] = letter
-        tile = self.tiles[self.row][self.col]
-        tile.set_label(letter)
-        tile.add_css_class("tile-filled")
+        """Place a letter into the next editable tile of the active row."""
+        if self.col >= WORD_LENGTH:
+            return
+        self._set_tile(self.col, letter, "tile-filled")
         self.col += 1
 
     @staticmethod
@@ -952,27 +1237,44 @@ class WordleApp(Adw.Application):
             self._notify("Слова нет в словаре")
             return
 
-        statuses = self._evaluate_guess(guess, self.target)
-        for index, status in enumerate(statuses):
-            tile = self.tiles[self.row][index]
-            tile.remove_css_class("tile-filled")
-            tile.add_css_class(status)
-            self._update_key_style(guess[index], status)
-
+        self._apply_guess_feedback(guess)
         if guess == self.target:
-            self.game_over = True
-            self.stats.record_game(won=True, attempts=self.row + 1)
-            self._notify("Победа! Слово отгадано")
-            GLib.timeout_add(900, self._open_stats_delayed)
+            self._finish_round(won=True)
             return
 
         self.row += 1
         self.col = 0
-        if self.row == MAX_ATTEMPTS:
-            self.game_over = True
+        if self.row < MAX_ATTEMPTS:
+            self._prepare_current_row()
+        else:
+            self._finish_round(won=False)
+
+    def _apply_guess_feedback(self, guess: str) -> None:
+        """Color the submitted row, update keys, and remember solved positions."""
+        statuses = self._evaluate_guess(guess, self.target)
+        for index, status in enumerate(statuses):
+            tile = self.tiles[self.row][index]
+            for state in INPUT_STATE_CLASSES:
+                tile.remove_css_class(state)
+            tile.add_css_class(status)
+            self._update_key_style(guess[index], status)
+            if status == "tile-correct":
+                self.correct_positions.add(index)
+
+    def _finish_round(self, won: bool) -> None:
+        """Record the result, disable controls, and schedule the statistics window."""
+        self.game_over = True
+        self._sync_hint_button()
+        self._sync_submit_button()
+        if won:
+            self.stats.record_game(won=True, attempts=self.row + 1)
+            self._notify("Победа! Слово отгадано")
+            delay = 900
+        else:
             self.stats.record_game(won=False)
             self._notify(f"Загаданное слово: {self.target}")
-            GLib.timeout_add(1100, self._open_stats_delayed)
+            delay = 1100
+        GLib.timeout_add(delay, self._open_stats_delayed)
 
     def _open_stats_delayed(self) -> bool:
         """Open statistics after the end-of-round delay."""
@@ -1032,6 +1334,15 @@ class WordleApp(Adw.Application):
         self.reset_game()
         label = "Строгий (Е ≠ Ё)" if enabled else "Стандартный (Е = Ё)"
         self._notify(f"Режим: {label}. Начата новая игра")
+
+    def _on_hints_toggled(self, row: Adw.SwitchRow, _param: object) -> None:
+        """Enable or disable the hint button without restarting the game."""
+        enabled = row.get_active()
+        if enabled == self.config.hints_enabled:
+            return
+        self.config.hints_enabled = enabled
+        self._sync_hint_button()
+        self._notify("Подсказки включены" if enabled else "Подсказки отключены")
 
     def _on_theme_selected(self, row: Adw.ComboRow, _param: object) -> None:
         """Apply a theme change from the settings dialog."""
@@ -1106,7 +1417,7 @@ class WordleApp(Adw.Application):
         dialog.set_default_size(520, 520)
 
         toolbar_view = Adw.ToolbarView()
-        toolbar_view.add_top_bar(Adw.HeaderBar())
+        toolbar_view.add_top_bar(self._build_dialog_header("Настройки"))
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         box.set_margin_top(16)
@@ -1123,10 +1434,18 @@ class WordleApp(Adw.Application):
         mode_row.set_active(self.config.strict_yo)
         self._sync_mode_subtitle(mode_row)
 
+        hints_row = Adw.SwitchRow(
+            title="Подсказка",
+            subtitle="Кнопка * доступна один раз за игру",
+        )
+        hints_row.set_active(self.config.hints_enabled)
+        hints_row.connect("notify::active", self._on_hints_toggled)
+
         dict_row.connect("notify::selected", self._on_dict_selected, mode_row)
         mode_row.connect("notify::active", self._on_mode_toggled, dict_row, mode_row)
         mode_group.add(dict_row)
         mode_group.add(mode_row)
+        mode_group.add(hints_row)
         box.append(mode_group)
 
         appearance_group = Adw.PreferencesGroup(title="Оформление и шрифт")
@@ -1193,7 +1512,7 @@ class WordleApp(Adw.Application):
         dialog.set_default_size(350, 420)
 
         toolbar_view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = self._build_dialog_header("Статистика")
         reset_button = Gtk.Button(label="Сбросить")
         reset_button.add_css_class("destructive-action")
         reset_button.connect("clicked", self._on_reset_stats_clicked, dialog, parent)
