@@ -17,14 +17,14 @@ def test_version_flag_prints_current_version(root: Path) -> None:
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == "Wordle (RU) 1.2.0 (2026.12)"
+    assert result.stdout.strip() == "Wordle (RU) 1.3.0 (2026.12)"
 
 
 def test_pkgbuild_points_to_new_source_layout(root: Path) -> None:
-    """PKGBUILD sources reference files under src/ and version 1.2.0."""
+    """PKGBUILD sources reference files under src/ and version 1.3.0."""
     pkgbuild = (root / "PKGBUILD").read_text(encoding="utf-8")
 
-    assert "pkgver=1.2.0" in pkgbuild
+    assert "pkgver=1.3.0" in pkgbuild
     for filename in (
         "ru-wordle.py",
         "words_start.txt",

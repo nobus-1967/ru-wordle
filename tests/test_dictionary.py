@@ -33,7 +33,7 @@ def test_dictionary_modes_are_configured(app: ModuleType) -> None:
     """Dictionary modes expose the expected keys, labels, and file names."""
     assert app.DICT_KEYS == ("start", "middle", "full")
     assert app.DICT_LABELS["middle"] == "Средний"
-    assert app.DICT_FILES["middle"] == "words_middle.txt"
+    assert app.DICT_MODES[1] == ("middle", "Средний", "words_middle.txt")
 
 
 def test_dictionaries_are_independent(app: ModuleType, tmp_path: Path) -> None:

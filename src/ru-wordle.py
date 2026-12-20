@@ -18,7 +18,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 APP_ID = "ru.wordle.RuWordle"
-APP_VERSION = "1.2.0 (2026.12)"
+APP_VERSION = "1.3.0 (2026.12)"
 ICON_NAME = "ru-wordle"
 WINDOW_TITLE = "Wordle (RU)"
 NEW_GAME_LABEL = "Новая игра"
@@ -68,7 +68,6 @@ DICT_MODES = (
 )
 DICT_KEYS = tuple(item[0] for item in DICT_MODES)
 DICT_LABELS = {item[0]: item[1] for item in DICT_MODES}
-DICT_FILES = {item[0]: item[2] for item in DICT_MODES}
 DEFAULT_DICT_MODE = "start"
 LEGACY_DICT_FILENAME = "ru-words.txt"
 
@@ -339,14 +338,6 @@ def next_hint_index(known_positions: frozenset[int] | set[int]) -> int | None:
     return None
 
 
-def next_unlocked_index(start: int, known_positions: frozenset[int] | set[int]) -> int:
-    """Return the first editable position at or after the requested index."""
-    index = max(0, start)
-    while index < WORD_LENGTH and index in known_positions:
-        index += 1
-    return index
-
-
 class ConfigManager:
     """Load, validate, and persist user preferences in a JSON file."""
 
@@ -584,15 +575,42 @@ class StatsManager:
         self.data = self._load()
 
     @staticmethod
-    def _defaults() -> dict:
-        """Return an empty statistics structure."""
+    def _mode_defaults() -> dict:
+        """Return an empty statistics structure for one dictionary mode."""
         return {
             "played": 0,
             "wins": 0,
             "current_streak": 0,
             "max_streak": 0,
             "guesses": {str(i): 0 for i in range(1, MAX_ATTEMPTS + 1)},
+            "hint_games": 0,
+            "hint_wins": 0,
         }
+
+    @staticmethod
+    def _defaults() -> dict:
+        """Return default statistics for all dictionary modes."""
+        return {key: StatsManager._mode_defaults() for key in DICT_KEYS}
+
+    @staticmethod
+    def _normalize_mode_stats(raw: object) -> dict:
+        """Validate one mode statistics object against defaults."""
+        stats = StatsManager._mode_defaults()
+        if not isinstance(raw, dict):
+            return stats
+        for key in ("played", "wins", "current_streak", "max_streak", "hint_games", "hint_wins"):
+            value = raw.get(key, 0)
+            if isinstance(value, bool) or not isinstance(value, int):
+                continue
+            stats[key] = max(0, value)
+        guesses = raw.get("guesses", {})
+        if isinstance(guesses, dict):
+            for key in stats["guesses"]:
+                value = guesses.get(key, 0)
+                if isinstance(value, bool) or not isinstance(value, int):
+                    continue
+                stats["guesses"][key] = max(0, value)
+        return stats
 
     def _load(self) -> dict:
         """Read statistics from disk, falling back to defaults on errors."""
@@ -604,12 +622,15 @@ class StatsManager:
                 raw = json.load(handle)
             if not isinstance(raw, dict):
                 return stats
-            for key in ("played", "wins", "current_streak", "max_streak"):
-                stats[key] = int(raw.get(key, 0))
-            guesses = raw.get("guesses", {})
-            if isinstance(guesses, dict):
-                for key in stats["guesses"]:
-                    stats["guesses"][key] = int(guesses.get(key, 0))
+            if any(key in raw for key in ("played", "wins", "guesses")):
+                stats[DEFAULT_DICT_MODE] = self._normalize_mode_stats(raw)
+                return stats
+            modes = raw.get("modes", raw)
+            if not isinstance(modes, dict):
+                return stats
+            for mode_key in DICT_KEYS:
+                if mode_key in modes:
+                    stats[mode_key] = self._normalize_mode_stats(modes[mode_key])
         except (OSError, TypeError, ValueError):
             return self._defaults()
         return stats
@@ -619,27 +640,45 @@ class StatsManager:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(self.stats_path)), exist_ok=True)
             with open(self.stats_path, "w", encoding="utf-8") as handle:
-                json.dump(self.data, handle, ensure_ascii=False, indent=2)
+                json.dump({"version": 2, "modes": self.data}, handle, ensure_ascii=False, indent=2)
         except OSError:
             pass
 
-    def record_game(self, won: bool, attempts: int = 0) -> None:
+    def mode_stats(self, dict_mode: str) -> dict:
+        """Return statistics for a dictionary mode."""
+        return self.data.get(dict_mode) or self.data[DEFAULT_DICT_MODE]
+
+    def record_game(
+        self,
+        dict_mode: str,
+        won: bool,
+        attempts: int = 0,
+        hint_used: bool = False,
+    ) -> None:
         """Record a finished round and persist the updated counters."""
-        self.data["played"] += 1
+        stats = self.mode_stats(dict_mode)
+        stats["played"] += 1
+        if hint_used:
+            stats["hint_games"] += 1
         if won:
-            self.data["wins"] += 1
-            self.data["current_streak"] += 1
-            self.data["max_streak"] = max(self.data["max_streak"], self.data["current_streak"])
+            stats["wins"] += 1
+            if hint_used:
+                stats["hint_wins"] += 1
+            stats["current_streak"] += 1
+            stats["max_streak"] = max(stats["max_streak"], stats["current_streak"])
             attempt_key = str(attempts)
-            if attempt_key in self.data["guesses"]:
-                self.data["guesses"][attempt_key] += 1
+            if attempt_key in stats["guesses"]:
+                stats["guesses"][attempt_key] += 1
         else:
-            self.data["current_streak"] = 0
+            stats["current_streak"] = 0
         self._save()
 
-    def reset(self) -> None:
-        """Reset all statistics counters and persist the empty structure."""
-        self.data = self._defaults()
+    def reset(self, dict_mode: str | None = None) -> None:
+        """Reset statistics for one mode or all modes."""
+        if dict_mode in DICT_KEYS:
+            self.data[dict_mode] = self._mode_defaults()
+        else:
+            self.data = self._defaults()
         self._save()
 
 
@@ -1266,11 +1305,20 @@ class WordleApp(Adw.Application):
         self._sync_hint_button()
         self._sync_submit_button()
         if won:
-            self.stats.record_game(won=True, attempts=self.row + 1)
+            self.stats.record_game(
+                self.config.dict_mode,
+                won=True,
+                attempts=self.row + 1,
+                hint_used=self.hint_used,
+            )
             self._notify("Победа! Слово отгадано")
             delay = 900
         else:
-            self.stats.record_game(won=False)
+            self.stats.record_game(
+                self.config.dict_mode,
+                won=False,
+                hint_used=self.hint_used,
+            )
             self._notify(f"Загаданное слово: {self.target}")
             delay = 1100
         GLib.timeout_add(delay, self._open_stats_delayed)
@@ -1498,33 +1546,26 @@ class WordleApp(Adw.Application):
         dialog.present()
 
     def _on_reset_stats_clicked(
-        self, _button: Gtk.Button, dialog: Adw.Window, parent: Gtk.Window
+        self,
+        _button: Gtk.Button,
+        dialog: Adw.Window,
+        parent: Gtk.Window,
+        dict_mode: str,
     ) -> None:
-        """Reset statistics and reopen the refreshed statistics dialog."""
-        self.stats.reset()
+        """Reset statistics for the selected dictionary and reopen the dialog."""
+        self.stats.reset(dict_mode)
         dialog.close()
         self._show_stats_dialog(parent)
 
-    def _show_stats_dialog(self, parent: Gtk.Window) -> None:
-        """Display the statistics window with a reset button and guess chart."""
-        dialog = Adw.Window(transient_for=parent, modal=True, title="Статистика")
-        dialog.set_default_size(350, 420)
-
-        toolbar_view = Adw.ToolbarView()
-        header = self._build_dialog_header("Статистика")
-        reset_button = Gtk.Button(label="Сбросить")
-        reset_button.add_css_class("destructive-action")
-        reset_button.connect("clicked", self._on_reset_stats_clicked, dialog, parent)
-        header.pack_start(reset_button)
-        toolbar_view.add_top_bar(header)
-
+    def _build_stats_page(self, dict_mode: str) -> Gtk.Widget:
+        """Build one statistics page for a dictionary mode."""
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         content.set_margin_top(16)
         content.set_margin_bottom(20)
         content.set_margin_start(20)
         content.set_margin_end(20)
 
-        stats_data = self.stats.data
+        stats_data = self.stats.mode_stats(dict_mode)
         played = stats_data["played"]
         wins = stats_data["wins"]
         win_pct = round((wins / played) * 100) if played else 0
@@ -1555,6 +1596,17 @@ class WordleApp(Adw.Application):
             summary.append(column)
         content.append(summary)
 
+        hints_label = Gtk.Label(
+            label=(
+                f"Игр с подсказкой: {stats_data['hint_games']} "
+                f"(побед: {stats_data['hint_wins']})"
+            ),
+            xalign=0,
+            wrap=True,
+        )
+        hints_label.add_css_class("stat-lbl")
+        content.append(hints_label)
+
         distribution_title = Gtk.Label(label="Распределение попыток", xalign=0)
         distribution_title.add_css_class("heading")
         content.append(distribution_title)
@@ -1580,21 +1632,64 @@ class WordleApp(Adw.Application):
             bars_box.append(row)
         content.append(bars_box)
 
-        word_count = self.dictionaries.word_count(
-            self.config.dict_mode, self.config.strict_yo
-        )
-        mode_name = "Е ≠ Ё" if self.config.strict_yo else "Е = Ё"
-        info_label = Gtk.Label(
-            label=(
-                f"{DICT_LABELS[self.config.dict_mode]} ({mode_name}) · "
-                f"{word_count} слов"
-            ),
-            xalign=0,
-            wrap=True,
-        )
-        info_label.add_css_class("stat-lbl")
-        content.append(info_label)
+        return content
 
+    def _show_stats_dialog(self, parent: Gtk.Window) -> None:
+        """Display per-dictionary statistics in separate tabs."""
+        dialog = Adw.Window(transient_for=parent, modal=True, title="Статистика")
+        dialog.set_default_size(390, 480)
+
+        toolbar_view = Adw.ToolbarView()
+        header = self._build_dialog_header("Статистика")
+        reset_button = Gtk.Button(label="Сбросить")
+        reset_button.add_css_class("destructive-action")
+        header.pack_start(reset_button)
+
+        view_stack = Adw.ViewStack()
+        tabs_box = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=6,
+            halign=Gtk.Align.CENTER,
+        )
+        tab_buttons: dict[str, Gtk.ToggleButton] = {}
+        current_mode = {"value": self.config.dict_mode}
+
+        def _select_mode(mode_key: str) -> None:
+            current_mode["value"] = mode_key
+            view_stack.set_visible_child_name(mode_key)
+            for key, button in tab_buttons.items():
+                want = key == mode_key
+                if button.get_active() != want:
+                    button.set_active(want)
+
+        for mode_key, label, _filename in DICT_MODES:
+            view_stack.add_named(self._build_stats_page(mode_key), mode_key)
+            button = Gtk.ToggleButton(label=label)
+            tab_buttons[mode_key] = button
+            tabs_box.append(button)
+
+        for mode_key, button in tab_buttons.items():
+            button.connect(
+                "toggled",
+                lambda btn, key=mode_key: _select_mode(key) if btn.get_active() else None,
+            )
+
+        _select_mode(self.config.dict_mode)
+
+        def _on_reset_current(_button: Gtk.Button) -> None:
+            self._on_reset_stats_clicked(_button, dialog, parent, current_mode["value"])
+
+        reset_button.connect("clicked", _on_reset_current)
+
+        toolbar_view.add_top_bar(header)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        switcher_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        switcher_box.set_margin_top(8)
+        switcher_box.set_margin_start(12)
+        switcher_box.set_margin_end(12)
+        switcher_box.append(tabs_box)
+        content.append(switcher_box)
+        content.append(view_stack)
         toolbar_view.set_content(content)
         dialog.set_content(toolbar_view)
         dialog.present()

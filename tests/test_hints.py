@@ -104,15 +104,11 @@ def test_hint_skips_already_solved_positions(app: ModuleType) -> None:
     assert "tile-hint" in game.tiles[0][1].classes
 
 
-def test_next_hint_index_and_unlocked_index_helpers(app: ModuleType) -> None:
-    """Pure helpers find the first unknown and first editable positions."""
+def test_next_hint_index_helper(app: ModuleType) -> None:
+    """The hint helper finds the first unknown position."""
     assert app.next_hint_index(frozenset()) == 0
     assert app.next_hint_index(frozenset({0, 1, 3, 4})) == 2
     assert app.next_hint_index(frozenset(range(app.WORD_LENGTH))) is None
-
-    assert app.next_unlocked_index(0, frozenset({0, 1})) == 2
-    assert app.next_unlocked_index(2, frozenset({0, 1})) == 2
-    assert app.next_unlocked_index(0, frozenset(range(app.WORD_LENGTH))) == app.WORD_LENGTH
 
 
 def test_typing_and_backspace_restore_hint_display(app: ModuleType) -> None:
