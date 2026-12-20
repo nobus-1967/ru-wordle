@@ -45,6 +45,16 @@ def test_setters_persist_values_between_instances(app: ModuleType, tmp_path: Pat
     assert saved["font_families"]["serif"] == "Noto Serif"
 
 
+def test_middle_dictionary_mode_is_persisted(app: ModuleType, tmp_path: Path) -> None:
+    """The new middle dictionary survives a configuration reload."""
+    path = tmp_path / "config.json"
+    manager = app.ConfigManager(str(path))
+
+    manager.dict_mode = "middle"
+
+    assert app.ConfigManager(str(path)).dict_mode == "middle"
+
+
 def test_invalid_values_are_ignored(app: ModuleType, tmp_path: Path) -> None:
     """Unsupported stored values do not replace safe defaults."""
     path = tmp_path / "config.json"

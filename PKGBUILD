@@ -1,7 +1,7 @@
 # Maintainer: Anatoly Shcherbina <avshcherbina@gmail.com>
 
 pkgname=ru-wordle-gtk4
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc="Native GTK4/Libadwaita Russian Wordle game"
 arch=('any')
@@ -13,17 +13,20 @@ SRCDEST="$startdir/src"
 source=(
     "$startdir/src/ru-wordle.py"
     "$startdir/src/words_start.txt"
+    "$startdir/src/words_middle.txt"
     "$startdir/src/words_full.txt"
     "$startdir/src/ru-wordle.svg"
 )
-sha256sums=('f089b0abf9bb5132dc539e99be624e2ceec0164d7ea0a4f449db6c6e75a15aeb'
+sha256sums=('6163ae5b0673b500fdef65f0f84367d7e687dbbbf5cc9ea42416666f2f9798cd'
             '10f98f73d0e7d09febe09905fcf3e524de22eb859c743fde560ec6243158aebb'
-            '2e0815823ae3456e8bd03585b7aa80a354ef9369bd91546ae21d2a723cb0e7c3'
+            '0f7be03dc5178e23fe0eda1c263c94ef18bc5359ea7edb060c6768d281129ade'
+            'e50938461561f335f75af99336cf17cb391835a4d413bfe31f3a727dfc0d9295'
             'a3970491ed85e6f175e92ddf47979bae164854b9e05d99bb60e588adfbdda076')
 
 package() {
     install -Dm755 "$srcdir/ru-wordle.py" "$pkgdir/usr/share/ru-wordle/ru-wordle.py"
     install -Dm644 "$srcdir/words_start.txt" "$pkgdir/usr/share/ru-wordle/words_start.txt"
+    install -Dm644 "$srcdir/words_middle.txt" "$pkgdir/usr/share/ru-wordle/words_middle.txt"
     install -Dm644 "$srcdir/words_full.txt" "$pkgdir/usr/share/ru-wordle/words_full.txt"
 
     install -d "$pkgdir/usr/bin"

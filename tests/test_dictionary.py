@@ -29,17 +29,28 @@ def test_yo_words_are_merged_in_default_mode(app: ModuleType, tmp_path: Path) ->
     assert manager.is_valid_guess("ПЧЕЛА", "start", False) is True
 
 
-def test_full_dictionary_is_independent(app: ModuleType, tmp_path: Path) -> None:
-    """Training and full dictionaries are loaded into separate buckets."""
+def test_dictionary_modes_are_configured(app: ModuleType) -> None:
+    """Dictionary modes expose the expected keys, labels, and file names."""
+    assert app.DICT_KEYS == ("start", "middle", "full")
+    assert app.DICT_LABELS["middle"] == "Средний"
+    assert app.DICT_FILES["middle"] == "words_middle.txt"
+
+
+def test_dictionaries_are_independent(app: ModuleType, tmp_path: Path) -> None:
+    """Training, middle, and full dictionaries use separate buckets."""
     write_dictionary(tmp_path, "words_start.txt", ("океан",))
-    write_dictionary(tmp_path, "words_full.txt", ("город", "земля"))
+    write_dictionary(tmp_path, "words_middle.txt", ("город", "земля"))
+    write_dictionary(tmp_path, "words_full.txt", ("костя", "книга"))
 
     manager = app.DictionaryManager((str(tmp_path),))
 
     assert manager.active_words("start", False) == ["ОКЕАН"]
-    assert manager.active_words("full", False) == ["ГОРОД", "ЗЕМЛЯ"]
+    assert manager.active_words("middle", False) == ["ГОРОД", "ЗЕМЛЯ"]
+    assert manager.active_words("full", False) == ["КНИГА", "КОСТЯ"]
     assert manager.is_valid_guess("ГОРОД", "start", False) is False
-    assert manager.is_valid_guess("ГОРОД", "full", False) is True
+    assert manager.is_valid_guess("ГОРОД", "middle", False) is True
+    assert manager.is_valid_guess("КОСТЯ", "middle", False) is False
+    assert manager.is_valid_guess("КОСТЯ", "full", False) is True
 
 
 def test_missing_dictionary_falls_back_to_legacy_or_builtin(

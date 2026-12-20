@@ -18,7 +18,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 APP_ID = "ru.wordle.RuWordle"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0 (2026.12)"
 ICON_NAME = "ru-wordle"
 WINDOW_TITLE = "Wordle (RU)"
 NEW_GAME_LABEL = "Новая игра"
@@ -46,13 +46,13 @@ RULES_TEXT = (
     "красный — такой буквы в слове нет.\n\n"
     "5. Кнопка * в левой части третьего ряда доступна один раз за игру. Она "
     "открывает первую букву, которая ещё не стоит на своём месте, и "
-    "вставляет её в текущий ряд. Подсказку можно отключить в настройках.\n\n"
+    "показывает её серым цветом в текущем ряду. Подсказку можно отключить в настройках.\n\n"
     "6. Открытые подсказкой и угаданные на своих местах буквы отображаются в "
-    "текущем ряду серым цветом и остаются на своих позициях при наборе нового "
-    "варианта. Удалить их нельзя.\n\n"
+    "текущем ряду серым цветом. Поверх них можно ввести другие буквы для проверочного "
+    "слова; после удаления введённой буквы серый символ восстанавливается.\n\n"
     "7. Изменить словарь можно в настройках программы: словарь «Проверка» "
-    "содержит базовый набор из 164 проверочных слов, словарь «Полный» "
-    "включает расширенную базу из 1978 существительных.\n\n"
+    "содержит 164 проверочных слова, «Средний» — 1978 слов, а «Полный» — "
+    "3020 существительных.\n\n"
     "8. В настройках можно выбрать режим Е/Ё: при выключенном строгом режиме "
     "буквы «Е» и «Ё» взаимозаменяемы (режим по умолчанию), при включённом — "
     "различаются, и на клавиатуре появляется клавиша «Ё».\n\n"
@@ -63,6 +63,7 @@ RULES_TEXT = (
 
 DICT_MODES = (
     ("start", "Проверка", "words_start.txt"),
+    ("middle", "Средний", "words_middle.txt"),
     ("full", "Полный", "words_full.txt"),
 )
 DICT_KEYS = tuple(item[0] for item in DICT_MODES)
@@ -533,7 +534,7 @@ class DictionaryManager:
         return None
 
     def _load_all(self, search_dirs: tuple[str, ...]) -> dict:
-        """Load both dictionaries with legacy and built-in fallback support."""
+        """Load all dictionaries with legacy and built-in fallback support."""
         fallback_words = sorted({word for word in FALLBACK_STRICT if len(word) == WORD_LENGTH})
         legacy_path = self._find_file(search_dirs, LEGACY_DICT_FILENAME)
         legacy_words = self._read_base_words(legacy_path) if legacy_path else []
@@ -542,11 +543,9 @@ class DictionaryManager:
             mode_key: self._read_base_words(self._find_file(search_dirs, filename))
             for mode_key, _label, filename in DICT_MODES
         }
-        default_words = (
-            loaded_words.get("start")
-            or loaded_words.get("full")
-            or legacy_words
-            or fallback_words
+        default_words = next(
+            (loaded_words[key] for key in DICT_KEYS if loaded_words.get(key)),
+            legacy_words or fallback_words,
         )
 
         return {

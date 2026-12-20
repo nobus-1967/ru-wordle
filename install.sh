@@ -7,6 +7,7 @@ PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP_SOURCE="$PROJECT_DIR/src/ru-wordle.py"
 ICON_SOURCE="$PROJECT_DIR/src/ru-wordle.svg"
 DICT_START_SOURCE="$PROJECT_DIR/src/words_start.txt"
+DICT_MIDDLE_SOURCE="$PROJECT_DIR/src/words_middle.txt"
 DICT_FULL_SOURCE="$PROJECT_DIR/src/words_full.txt"
 
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
@@ -18,6 +19,7 @@ BIN_LINK="$BIN_DIR/$APP_NAME"
 APP_TARGET="$APP_DIR/ru-wordle.py"
 ICON_TARGET="$ICON_DIR/ru-wordle.svg"
 DICT_START_TARGET="$APP_DIR/words_start.txt"
+DICT_MIDDLE_TARGET="$APP_DIR/words_middle.txt"
 DICT_FULL_TARGET="$APP_DIR/words_full.txt"
 DESKTOP_FILE="$DESKTOP_DIR/ru-wordle.desktop"
 
@@ -27,7 +29,7 @@ usage() {
 
 require_sources() {
     local source
-    for source in "$APP_SOURCE" "$ICON_SOURCE" "$DICT_START_SOURCE" "$DICT_FULL_SOURCE"; do
+    for source in "$APP_SOURCE" "$ICON_SOURCE" "$DICT_START_SOURCE" "$DICT_MIDDLE_SOURCE" "$DICT_FULL_SOURCE"; do
         if [[ ! -f "$source" ]]; then
             printf 'Missing required file: %s\n' "$source" >&2
             exit 1
@@ -42,6 +44,7 @@ install_app() {
     install -m 755 "$APP_SOURCE" "$APP_TARGET"
     install -m 644 "$ICON_SOURCE" "$ICON_TARGET"
     install -m 644 "$DICT_START_SOURCE" "$DICT_START_TARGET"
+    install -m 644 "$DICT_MIDDLE_SOURCE" "$DICT_MIDDLE_TARGET"
     install -m 644 "$DICT_FULL_SOURCE" "$DICT_FULL_TARGET"
 
     ln -sfn "$APP_TARGET" "$BIN_LINK"
@@ -73,6 +76,7 @@ uninstall_app() {
           "$APP_TARGET" \
           "$ICON_TARGET" \
           "$DICT_START_TARGET" \
+          "$DICT_MIDDLE_TARGET" \
           "$DICT_FULL_TARGET" \
           "$DESKTOP_FILE"
 
