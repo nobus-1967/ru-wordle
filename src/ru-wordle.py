@@ -18,7 +18,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 APP_ID = "ru.wordle.RuWordle"
-APP_VERSION = "1.3.0 (2026.12)"
+APP_VERSION = "1.4.0 (2026.12)"
 ICON_NAME = "ru-wordle"
 WINDOW_TITLE = "Wordle (RU)"
 NEW_GAME_LABEL = "Новая игра"
@@ -30,11 +30,13 @@ BACKSPACE_KEY = "⌫"
 SUBMIT_LABEL = "ПРОВЕРКА"
 SUBMIT_INPUT = "submit"
 RULES_ACTION = "rules"
+SECRET_ESCAPE_COUNT = 5
+SECRET_MASK = "*****"
 
 RULES_TEXT = (
     "ПРАВИЛА ИГРЫ (РУССКАЯ ВЕРСИЯ WORDLE)\n\n"
     "1. Загадано слово из 5 букв. У вас 6 попыток, чтобы отгадать его. "
-    "Отгадываемое слово — существительное, как правило, в единственном числе "
+    "Отгадываемое слово — нарицательное существительное, как правило, в единственном числе "
     "(исключения составляют слова, не имеющие единственного числа, например "
     "«БРЮКИ»). Это не имя собственное и не географическое название.\n\n"
     "2. Набирайте слово на экранной или физической клавиатуре, затем нажмите "
@@ -50,26 +52,31 @@ RULES_TEXT = (
     "6. Открытые подсказкой и угаданные на своих местах буквы отображаются в "
     "текущем ряду серым цветом. Поверх них можно ввести другие буквы для проверочного "
     "слова; после удаления введённой буквы серый символ восстанавливается.\n\n"
-    "7. Изменить словарь можно в настройках программы: словарь «Проверка» "
-    "содержит 164 проверочных слова, «Средний» — 1978 слов, а «Полный» — "
-    "3020 существительных.\n\n"
+    "7. В настройках можно выбрать словарь загадываемых слов: «Начальный» "
+    "(177 часто используемых проверочных слов для Wordle), «Средний» (823 "
+    "общеупотребительных слова) и «Большой» (1557 слов). Все слова «Начального» "
+    "входят в «Средний», а слова «Среднего» — в «Большой». Проверка введённых "
+    "слов во всех режимах выполняется по отдельному проверочному словарю "
+    "(2334 слова), включая просторечные, редкие и устаревшие слова.\n\n"
     "8. В настройках можно выбрать режим Е/Ё: при выключенном строгом режиме "
     "буквы «Е» и «Ё» взаимозаменяемы (режим по умолчанию), при включённом — "
     "различаются, и на клавиатуре появляется клавиша «Ё».\n\n"
     "9. Вы также можете выбрать в настройках тему приложения (системную, "
     "тёмную или светлую), масштаб и шрифт.\n\n"
-    "10. Статистика сохраняется между играми; при желании её можно сбросить.\n"
+    "10. Статистика ведётся отдельно по каждому словарю и сохраняется между играми; "
+    "при желании её можно сбросить.\n"
 )
 
 DICT_MODES = (
-    ("start", "Проверка", "words_start.txt"),
-    ("middle", "Средний", "words_middle.txt"),
-    ("full", "Полный", "words_full.txt"),
+    ("start", "Начальный", "dict_start.txt"),
+    ("middle", "Средний", "dict_middle.txt"),
+    ("big", "Большой", "dict_big.txt"),
 )
 DICT_KEYS = tuple(item[0] for item in DICT_MODES)
 DICT_LABELS = {item[0]: item[1] for item in DICT_MODES}
 DEFAULT_DICT_MODE = "start"
 LEGACY_DICT_FILENAME = "ru-words.txt"
+PROOF_DICT_FILENAME = "dict_proof.txt"
 
 SCALE_OPTIONS = (75, 100, 125)
 DEFAULT_SCALE = 100
@@ -208,6 +215,7 @@ def build_dynamic_css(scale_percent: int, font_key: str, custom_family: str = ""
     header_icon_size = max(12, round(16 * factor))
     toast_font = max(11, round(15 * factor))
     hint_font = max(12, round(16 * factor))
+    title_font_size = header_btn_font
 
     fallback = FONT_FALLBACK_CSS.get(font_key, "")
     if font_key in CUSTOM_FONT_KEYS and custom_family:
@@ -259,6 +267,10 @@ headerbar image {{
 }}
 toast label {{
     font-size: {toast_font}px;
+}}
+.secret-answer {{
+    font-size: {max(title_font_size + 12, round(title_font_size * 1.8))}px;
+    font-weight: 800;
 }}
 """
 
@@ -370,8 +382,11 @@ class ConfigManager:
             if not isinstance(raw, dict):
                 return config
 
-            if raw.get("dict_mode") in DICT_KEYS:
-                config["dict_mode"] = raw["dict_mode"]
+            raw_mode = raw.get("dict_mode")
+            if raw_mode == "full":
+                raw_mode = "big"
+            if raw_mode in DICT_KEYS:
+                config["dict_mode"] = raw_mode
             config["strict_yo"] = bool(raw.get("strict_yo", False))
             raw_hints = raw.get("hints_enabled", True)
             config["hints_enabled"] = raw_hints if isinstance(raw_hints, bool) else True
@@ -490,6 +505,7 @@ class DictionaryManager:
     def __init__(self, search_dirs: tuple[str, ...]) -> None:
         """Load dictionaries from the supplied search directories."""
         self.buckets = self._load_all(search_dirs)
+        self.proof_bucket = self._load_proof(search_dirs)
 
     @staticmethod
     def _read_base_words(path: str | None) -> list[str]:
@@ -544,6 +560,19 @@ class DictionaryManager:
             for mode_key in DICT_KEYS
         }
 
+    def _load_proof(self, search_dirs: tuple[str, ...]) -> dict:
+        """Load the proof dictionary used for guess validation in all modes."""
+        proof_words = self._read_base_words(self._find_file(search_dirs, PROOF_DICT_FILENAME))
+        if not proof_words:
+            proof_words = sorted(
+                {
+                    word
+                    for mode_key in DICT_KEYS
+                    for word in self.buckets[mode_key]["strict_words"]
+                }
+            )
+        return self._build_bucket(proof_words)
+
     def word_count(self, dict_mode: str, strict_yo: bool) -> int:
         """Return the number of words for a dictionary mode and Yo setting."""
         bucket = self.buckets.get(dict_mode) or self.buckets[DEFAULT_DICT_MODE]
@@ -560,10 +589,10 @@ class DictionaryManager:
         return random.choice(self.active_words(dict_mode, strict_yo))
 
     def is_valid_guess(self, word: str, dict_mode: str, strict_yo: bool) -> bool:
-        """Report whether a guess exists in the active dictionary lookup set."""
-        bucket = self.buckets.get(dict_mode) or self.buckets[DEFAULT_DICT_MODE]
-        word_set = bucket["strict_set"] if strict_yo else bucket["merged_set"]
-        return word in word_set
+        """Report whether a guess is accepted by the proof dictionary."""
+        del dict_mode
+        proof_set = self.proof_bucket["strict_set"] if strict_yo else self.proof_bucket["merged_set"]
+        return word in proof_set
 
 
 class StatsManager:
@@ -628,6 +657,10 @@ class StatsManager:
             modes = raw.get("modes", raw)
             if not isinstance(modes, dict):
                 return stats
+            aliases = {"full": "big"}
+            for source_key, mode_key in aliases.items():
+                if mode_key not in modes and source_key in modes:
+                    modes[mode_key] = modes[source_key]
             for mode_key in DICT_KEYS:
                 if mode_key in modes:
                     stats[mode_key] = self._normalize_mode_stats(modes[mode_key])
@@ -705,6 +738,7 @@ class WordleApp(Adw.Application):
         self.hint_used = False
         self.hint_positions: set[int] = set()
         self.correct_positions: set[int] = set()
+        self.esc_streak = 0
 
         self.tiles: list[list[Gtk.Label]] = []
         self.key_buttons: dict[str, Gtk.Button] = {}
@@ -1079,6 +1113,7 @@ class WordleApp(Adw.Application):
         self.hint_used = False
         self.hint_positions = set()
         self.correct_positions = set()
+        self.esc_streak = 0
         self.grid_data = [[""] * WORD_LENGTH for _ in range(MAX_ATTEMPTS)]
 
         self._clear_board()
@@ -1182,6 +1217,9 @@ class WordleApp(Adw.Application):
         self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: int
     ) -> bool:
         """Translate hardware keyboard events into game input."""
+        if keyval == Gdk.KEY_Escape:
+            return self._handle_escape_key()
+        self.esc_streak = 0
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             self._handle_input(SUBMIT_INPUT)
             return True
@@ -1195,6 +1233,75 @@ class WordleApp(Adw.Application):
                 self._handle_input(character)
                 return True
         return False
+
+    def _handle_escape_key(self) -> bool:
+        """Count consecutive Esc presses and open the secret dialog on the fifth."""
+        if self.game_over or not self.target:
+            self.esc_streak = 0
+            return False
+        self.esc_streak += 1
+        if self.esc_streak >= SECRET_ESCAPE_COUNT:
+            self.esc_streak = 0
+            window = self.props.active_window
+            if window:
+                self._show_secret_answer_dialog(window)
+            return True
+        return False
+
+    def _show_secret_answer_dialog(self, parent: Gtk.Window) -> None:
+        """Show a hidden dialog that can reveal the current target word."""
+        dialog = Adw.Window(transient_for=parent, modal=True, title="Маленькая хитрость?")
+        dialog.set_default_size(420, 220)
+        dialog.set_resizable(False)
+
+        toolbar_view = Adw.ToolbarView()
+        toolbar_view.add_top_bar(self._build_dialog_header("Маленькая хитрость?"))
+
+        content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=16,
+            margin_top=24,
+            margin_bottom=24,
+            margin_start=24,
+            margin_end=24,
+            valign=Gtk.Align.CENTER,
+        )
+
+        message = Gtk.Label(label="Заглянуть в ответ? Угадать самому интереснее!")
+        message.set_wrap(True)
+        message.set_justify(Gtk.Justification.CENTER)
+        message.set_halign(Gtk.Align.CENTER)
+        content.append(message)
+
+        answer_label = Gtk.Label(label=SECRET_MASK)
+        answer_label.add_css_class("secret-answer")
+        answer_label.set_halign(Gtk.Align.CENTER)
+        answer_label.set_justify(Gtk.Justification.CENTER)
+        content.append(answer_label)
+
+        buttons = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=12,
+            halign=Gtk.Align.CENTER,
+            margin_top=8,
+        )
+        reveal_button = Gtk.Button(label="Показать")
+        reveal_button.add_css_class("suggested-action")
+        think_button = Gtk.Button(label="Ещё подумаю")
+        buttons.append(reveal_button)
+        buttons.append(think_button)
+        content.append(buttons)
+
+        toolbar_view.set_content(content)
+        dialog.set_content(toolbar_view)
+
+        def reveal_answer(_button: Gtk.Button) -> None:
+            answer_label.set_label(self.target)
+            reveal_button.set_sensitive(False)
+
+        reveal_button.connect("clicked", reveal_answer)
+        think_button.connect("clicked", lambda _button: dialog.close())
+        dialog.present()
 
     def _handle_input(self, key: str) -> None:
         """Process a letter, hint, backspace, or guess submission."""

@@ -98,6 +98,37 @@ def test_legacy_stats_file_is_migrated_to_start_mode(
     assert manager.mode_stats("middle") == app.StatsManager._mode_defaults()
 
 
+def test_legacy_full_mode_stats_are_migrated_to_big(
+    app: ModuleType, tmp_path: Path
+) -> None:
+    """Old per-mode stats key 'big' is migrated to 'big'."""
+    path = tmp_path / "stats.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "modes": {
+                    "big": {
+                        "played": 2,
+                        "wins": 1,
+                        "current_streak": 1,
+                        "max_streak": 1,
+                        "guesses": {"1": 0, "2": 1, "3": 0, "4": 0, "5": 0, "6": 0},
+                        "hint_games": 1,
+                        "hint_wins": 1,
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    manager = app.StatsManager(str(path))
+
+    assert manager.mode_stats("big")["played"] == 2
+    assert manager.mode_stats("big")["hint_wins"] == 1
+
+
 def test_corrupt_stats_file_uses_defaults(app: ModuleType, tmp_path: Path) -> None:
     """A malformed statistics file does not prevent startup."""
     path = tmp_path / "stats.json"

@@ -6,9 +6,9 @@ APP_NAME="ru-wordle"
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP_SOURCE="$PROJECT_DIR/src/ru-wordle.py"
 ICON_SOURCE="$PROJECT_DIR/src/ru-wordle.svg"
-DICT_START_SOURCE="$PROJECT_DIR/src/words_start.txt"
-DICT_MIDDLE_SOURCE="$PROJECT_DIR/src/words_middle.txt"
-DICT_FULL_SOURCE="$PROJECT_DIR/src/words_full.txt"
+DICT_START_SOURCE="$PROJECT_DIR/src/dict_start.txt"
+DICT_MIDDLE_SOURCE="$PROJECT_DIR/src/dict_middle.txt"
+DICT_BIG_SOURCE="$PROJECT_DIR/src/dict_big.txt"
 
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 APP_DIR="$HOME/.local/share/ru-wordle"
@@ -18,9 +18,9 @@ DESKTOP_DIR="$HOME/.local/share/applications"
 BIN_LINK="$BIN_DIR/$APP_NAME"
 APP_TARGET="$APP_DIR/ru-wordle.py"
 ICON_TARGET="$ICON_DIR/ru-wordle.svg"
-DICT_START_TARGET="$APP_DIR/words_start.txt"
-DICT_MIDDLE_TARGET="$APP_DIR/words_middle.txt"
-DICT_FULL_TARGET="$APP_DIR/words_full.txt"
+DICT_START_TARGET="$APP_DIR/dict_start.txt"
+DICT_MIDDLE_TARGET="$APP_DIR/dict_middle.txt"
+DICT_BIG_TARGET="$APP_DIR/dict_big.txt"
 DESKTOP_FILE="$DESKTOP_DIR/ru-wordle.desktop"
 
 usage() {
@@ -29,7 +29,8 @@ usage() {
 
 require_sources() {
     local source
-    for source in "$APP_SOURCE" "$ICON_SOURCE" "$DICT_START_SOURCE" "$DICT_MIDDLE_SOURCE" "$DICT_FULL_SOURCE"; do
+    DICT_PROOF_SOURCE="$PROJECT_DIR/src/dict_proof.txt"
+    for source in "$APP_SOURCE" "$ICON_SOURCE" "$DICT_START_SOURCE" "$DICT_MIDDLE_SOURCE" "$DICT_BIG_SOURCE" "$DICT_PROOF_SOURCE"; do
         if [[ ! -f "$source" ]]; then
             printf 'Missing required file: %s\n' "$source" >&2
             exit 1
@@ -45,7 +46,8 @@ install_app() {
     install -m 644 "$ICON_SOURCE" "$ICON_TARGET"
     install -m 644 "$DICT_START_SOURCE" "$DICT_START_TARGET"
     install -m 644 "$DICT_MIDDLE_SOURCE" "$DICT_MIDDLE_TARGET"
-    install -m 644 "$DICT_FULL_SOURCE" "$DICT_FULL_TARGET"
+    install -m 644 "$DICT_BIG_SOURCE" "$DICT_BIG_TARGET"
+    install -m 644 "$DICT_PROOF_SOURCE" "$APP_DIR/dict_proof.txt"
 
     ln -sfn "$APP_TARGET" "$BIN_LINK"
 
@@ -77,7 +79,8 @@ uninstall_app() {
           "$ICON_TARGET" \
           "$DICT_START_TARGET" \
           "$DICT_MIDDLE_TARGET" \
-          "$DICT_FULL_TARGET" \
+          "$DICT_BIG_TARGET" \
+          "$APP_DIR/dict_proof.txt" \
           "$DESKTOP_FILE"
 
     printf 'Removed %s files (launcher, link, app, icon, dictionaries).\n' "$APP_NAME"

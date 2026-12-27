@@ -25,7 +25,7 @@ def test_setters_persist_values_between_instances(app: ModuleType, tmp_path: Pat
     path = tmp_path / "config.json"
     manager = app.ConfigManager(str(path))
 
-    manager.dict_mode = "full"
+    manager.dict_mode = "big"
     manager.strict_yo = True
     manager.theme = "dark"
     manager.scale = 125
@@ -33,7 +33,7 @@ def test_setters_persist_values_between_instances(app: ModuleType, tmp_path: Pat
     manager.set_font_family("serif", "  Noto Serif  ")
 
     reloaded = app.ConfigManager(str(path))
-    assert reloaded.dict_mode == "full"
+    assert reloaded.dict_mode == "big"
     assert reloaded.strict_yo is True
     assert reloaded.theme == "dark"
     assert reloaded.scale == 125
@@ -45,14 +45,16 @@ def test_setters_persist_values_between_instances(app: ModuleType, tmp_path: Pat
     assert saved["font_families"]["serif"] == "Noto Serif"
 
 
-def test_middle_dictionary_mode_is_persisted(app: ModuleType, tmp_path: Path) -> None:
-    """The new middle dictionary survives a configuration reload."""
+def test_middle_and_big_dictionary_modes_are_persisted(app: ModuleType, tmp_path: Path) -> None:
+    """Dictionary mode selection survives a configuration reload."""
     path = tmp_path / "config.json"
     manager = app.ConfigManager(str(path))
 
     manager.dict_mode = "middle"
-
     assert app.ConfigManager(str(path)).dict_mode == "middle"
+
+    manager.dict_mode = "big"
+    assert app.ConfigManager(str(path)).dict_mode == "big"
 
 
 def test_invalid_values_are_ignored(app: ModuleType, tmp_path: Path) -> None:
@@ -100,3 +102,13 @@ def test_corrupt_json_uses_defaults(app: ModuleType, tmp_path: Path) -> None:
 
     manager = app.ConfigManager(str(path))
     assert manager.data == app.ConfigManager._defaults()
+
+
+def test_legacy_full_mode_is_migrated_to_big(app: ModuleType, tmp_path: Path) -> None:
+    """The old full dictionary mode is migrated to the big dictionary."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"dict_mode": "big"}), encoding="utf-8")
+
+    manager = app.ConfigManager(str(path))
+
+    assert manager.dict_mode == "big"
